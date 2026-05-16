@@ -1,56 +1,101 @@
 const { Schema, model } = require('mongoose');
 
 const PartidaSchema = new Schema({
-  guildId: { type: String, required: true },
+  guildId: { 
+    type: String, 
+    required: true,
+    index: true
+  },
 
-  // Identificação do campeonato
-  campeonatoId: { type: Schema.Types.ObjectId, ref: 'Campeonato' },
+  campeonatoId: { 
+    type: Schema.Types.ObjectId, 
+    ref: 'Campeonato'
+  },
 
-  // Grupo (se for fase de grupos)
-  grupoId: { type: String }, // ID do cargo do grupo
-  grupoNome: { type: String }, // Ex: Grupo A
+  grupoId: { 
+    type: String,
+    index: true
+  },
+  grupoNome: String,
 
-  // Times
   timeA: {
-    nomeEquipe: String,        // Nome personalizado (Deu Ruim FC)
-    timeRoleId: String,        // Cargo do time (Real Madrid)
+    nomeEquipe: String,
+    timeRoleId: {
+      type: String,
+      required: true
+    }
   },
 
   timeB: {
     nomeEquipe: String,
-    timeRoleId: String,
+    timeRoleId: {
+      type: String,
+      required: true
+    }
   },
 
-  // Placar
-  golsA: { type: Number, default: null },
-  golsB: { type: Number, default: null },
+  golsA: { 
+    type: Number, 
+    default: null,
+    min: 0
+  },
+  golsB: { 
+    type: Number, 
+    default: null,
+    min: 0
+  },
 
-  // Estatísticas detalhadas (IMPORTANTE pro futuro)
   jogadores: [
     {
-      jogadorId: String,
-      gols: { type: Number, default: 0 },
-      assistencias: { type: Number, default: 0 }
+      jogadorId: {
+        type: String,
+        required: true
+      },
+      nomeJogador: String,
+      timeId: String,
+      gols: { 
+        type: Number, 
+        default: 0,
+        min: 0
+      },
+      assistencias: { 
+        type: Number, 
+        default: 0,
+        min: 0
+      }
     }
   ],
 
-  // Status da partida
   status: {
     type: String,
     enum: ['pendente', 'andamento', 'finalizada'],
-    default: 'pendente'
+    default: 'pendente',
+    index: true
   },
 
-  // Tipo da partida
   fase: {
     type: String,
     enum: ['grupos', 'oitavas', 'quartas', 'semi', 'final'],
-    default: 'grupos'
+    default: 'grupos',
+    index: true
   },
 
-  // Controle
-  criadaEm: { type: Date, default: Date.now },
-  finalizadaEm: { type: Date }
-});
+  criadaEm: { 
+    type: Date, 
+    default: Date.now
+  },
+  finalizadaEm: { 
+    type: Date 
+  },
+  criadoPor: String,
+  atualizadoPor: String,
+  atualizadoEm: {
+    type: Date,
+    default: Date.now
+  }
+}, { timestamps: true });
+
+PartidaSchema.index({ guildId: 1, status: 1 });
+PartidaSchema.index({ guildId: 1, fase: 1 });
 
 module.exports = model('Partida', PartidaSchema);

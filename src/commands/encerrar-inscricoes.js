@@ -1,60 +1,130 @@
-const { SlashCommandBuilder, PermissionFlagsBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder } = require('discord.js');
+const { 
+  SlashCommandBuilder, 
+  PermissionFlagsBits, 
+  EmbedBuilder, 
+  ActionRowBuilder, 
+  ButtonBuilder,
+  ButtonStyle 
+} = require('discord.js');
+
 const Campeonato = require('../database/schemas/Campeonato');
+const Grupos = require('../database/schemas/Grupos');
+
+const CARGO_ARBITRAGEM_ID = '1454671066533466185';
 
 module.exports = {
+  name: 'encerrar-inscricoes',
+
   data: new SlashCommandBuilder()
     .setName('encerrar-inscricoes')
-    .setDescription('🔒 Encerra as inscrições do campeonato'),
+    .setDescription('🔒 Encerrar as inscrições do campeonato'),
 
-  async execute(interaction, client) {
-    const campeonato = await Campeonato.findOne({ ativo: true });
-
+  async executeSlash(client, interaction) {
     await interaction.deferReply({ ephemeral: true });
+
+    // Verificar permissão
+    if (!interaction.member.roles.cache.has(CARGO_ARBITRAGEM_ID)) {
+      return interaction.editReply({
+        content: '❌ Apenas a arbitragem pode usar este comando.'
+      });
+    }
+
+    // Buscar campeonato ativo
+    const campeonato = await Campeonato.findOne({ 
+      guildId: interaction.guild.id,
+      ativo: true 
+    });
 
     if (!campeonato) {
       return interaction.editReply({
-        content: '❌ Nenhum campeonato ativo encontrado.',
+        content: '❌ Nenhum campeonato ativo encontrado.'
       });
     }
 
     if (campeonato.inscricoesEncerradas) {
       return interaction.editReply({
-        content: '⚠️ As inscrições já estão encerradas.',
+        content: '⚠️ As inscrições já estão encerradas.'
       });
     }
 
+    // Buscar grupos para contar times
+    const grupos = await Grupos.find({ guildId: interaction.guild.id });
+    const totalTimes = grupos.reduce((acc, g) => acc + g.times.length, 0);
+    const gruposComTimes = grupos.filter(g => g.times.length > 0).length;
+
+    if (totalTimes === 0) {
+      return interaction.editReply({
+        content: '⚠️ Nenhuma equipe foi inscrita. Não é possível encerrar inscrições vazias.'
+      });
+    }
+
+    // Encerrar inscrições
     campeonato.inscricoesEncerradas = true;
+    campeonato.faseAtual = 'grupos';
     await campeonato.save();
 
-    // Buscar mensagem original
-    const canal = await client.channels.fetch(campeonato.canalInscricaoId);
-    const mensagem = await canal.messages.fetch(campeonato.mensagemInscricaoId);
+    // Desativar botão na mensagem original
+    try {
+      const canal = interaction.guild.channels.cache.get(campeonato.canalInscricaoId) ||
+        await interaction.guild.channels.fetch(campeonato.canalInscricaoId);
 
-    const componentes = mensagem.components.map(row => {
-      const newRow = new ActionRowBuilder();
+      const msg = await canal.messages.fetch(campeonato.mensagemInscricaoId);
 
-      row.components.forEach(component => {
-        if (component.type === 2) { // BUTTON
-          const newButton = ButtonBuilder.from(component)
-            .setDisabled(true);
+      const componentes = msg.components.map(row => {
+        const newRow = new ActionRowBuilder();
 
-          newRow.addComponents(newButton);
-        }
+        row.components.forEach(component => {
+          if (component.type === 2) { // BUTTON
+            const newButton = ButtonBuilder.from(component)
+              .setDisabled(true);
+
+            newRow.addComponents(newButton);
+          }
+        });
+
+        return newRow;
       });
 
-      return newRow;
-    });
+      await msg.edit({ components: componentes });
+    } catch (e) {
+      console.warn('⚠️ Não foi possível atualizar mensagem de inscrição:', e.message);
+    }
 
-    await mensagem.edit({ components: componentes });
+    // Enviar embed de encerramento
+    try {
+      const canal = interaction.guild.channels.cache.get(campeonato.canalInscricaoId) ||
+        await interaction.guild.channels.fetch(campeonato.canalInscricaoId);
 
-    const embed = new EmbedBuilder()
-      .setColor('Red')
-      .setDescription('🔒 **As inscrições para o campeonato foram encerradas!**');
+      const embedEncerramento = new EmbedBuilder()
+        .setColor('Red')
+        .setTitle('🔒 INSCRIÇÕES ENCERRADAS')
+        .setDescription('As inscrições para o campeonato foram encerradas.')
+        .addFields(
+          { name: '📊 Resumo Final', value: `• Total de equipes: **${totalTimes}**\n• Grupos preenchidos: **${gruposComTimes}**`, inline: false },
+          { name: '✅ Status', value: 'Pronto para sortear grupos e gerar confrontos!', inline: false }
+        )
+        .setTimestamp();
 
-    await canal.send({ embeds: [embed] });
+      await canal.send({ embeds: [embedEncerramento] });
+    } catch (e) {
+      console.warn('⚠️ Não foi possível enviar mensagem de encerramento:', e.message);
+    }
+
+    // Responder ao usuário
+    const embedSucesso = new EmbedBuilder()
+      .setColor('Green')
+      .setTitle('✅ Inscrições Encerradas')
+      .setDescription('O campeonato foi movido para a fase de grupos.')
+      .addFields(
+        { name: 'Total de Equipes', value: `**${totalTimes}**`, inline: true },
+        { name: 'Grupos', value: `**${gruposComTimes}**`, inline: true },
+        { name: 'Próximo Passo', value: 'Execute `/sortear-grupos` para continuar', inline: false }
+      )
+      .setTimestamp();
 
     await interaction.editReply({
-      content: '✅ Inscrições encerradas com sucesso.'
+      embeds: [embedSucesso]
     });
   }
 };
+
