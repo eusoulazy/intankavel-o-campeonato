@@ -80,13 +80,16 @@ module.exports = {
 
       if (customId === 'confirmar_anuncio') {
 
-      const dados = client.tempCampeonato?.get(user.id);
-      if (!dados) {
+      const temp = client.tempCampeonato?.get(user.id);
+      if (!temp) {
         return interaction.reply({
           content: '❌ Nenhum anúncio pendente encontrado.',
           ephemeral: true
         });
       }
+
+      const dados = temp.dados;
+      const guildId = temp.guildId;
 
       if (customId === 'cancelar_anuncio') {
         client.tempCampeonato.delete(user.id);
@@ -112,18 +115,18 @@ module.exports = {
         .setTitle('📢 Campeonato EA FC 26 — INSCRIÇÕES ABERTAS')
         .setDescription(
           `💰 **Inscrição:** ${dados.preco}
-          📅 **Data:** ${dados.data}
-          ⏰ **Horário:** ${dados.horario}
-          👥 **Limite:** ${dados.limitePlayers}
+📅 **Data:** ${dados.data}
+⏰ **Horário:** ${dados.horario}
+👥 **Limite:** ${dados.limitePlayers} equipes
 
-          🏆 **Premiações**
-          🥇 Campeão: ${dados.premios.campeao}
-          🥈 Vice: ${dados.premios.vice}
-          🥉 3º Lugar: ${dados.premios.terceiro}
-          ⚽ Artilheiro: ${dados.premios.artilheiro}
-          🎯 Garçom: ${dados.premios.garcom}
+🏆 **Premiações**
+🥇 Campeão: ${dados.premios.campeao}
+🥈 Vice: ${dados.premios.vice}
+🥉 3º Lugar: ${dados.premios.terceiro}
+⚽ Artilheiro: ${dados.premios.artilheiro}
+🎯 Garçom: ${dados.premios.garcom}
 
-          📌 Clique no botão abaixo para iniciar sua inscrição.`
+📌 Clique no botão abaixo para iniciar sua inscrição.`
         );
 
       const row = new ActionRowBuilder().addComponents(
@@ -139,11 +142,13 @@ module.exports = {
       });
 
       await Campeonato.create({
+        guildId: guildId,
         canalInscricaoId: CANAL_INSCRICAO_ID,
         mensagemInscricaoId: mensagem.id,
         criadoPor: user.id,
         dados,
-        ativo: true
+        ativo: true,
+        faseAtual: 'inscricao'
       });
 
       client.tempCampeonato.delete(user.id);
